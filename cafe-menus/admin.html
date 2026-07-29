@@ -16,8 +16,8 @@
     <button id="btn-export" title="Download all menu data as a JSON file">Export</button>
     <button id="btn-import" title="Restore menu data from a JSON file">Import</button>
     <input type="file" id="import-file" accept="application/json" hidden>
-    <button id="btn-sync-info">Sync Info</button>
-    <button id="btn-sync-now" class="primary">Sync Now</button>
+    <button id="btn-sync-info">Server Sync</button>
+    <button id="btn-sync-now" class="primary">Save Now</button>
   </header>
 
   <div class="layout">
@@ -57,38 +57,45 @@
 
   </div>
 
-  <!-- Sync info modal -->
+  <!-- Server Sync modal -->
   <div class="modal-backdrop" id="sync-modal">
     <div class="modal">
-      <h2>Board Sync</h2>
+      <h2>Server Sync</h2>
       <p class="hint">
-        Sync is automatic — nothing to set up. Changes save on this computer
-        instantly and are pushed to a free cloud sync channel a few seconds
-        later; every menu board display checks that channel and updates itself
-        within about half a minute. The channel id is part of each display URL,
-        so just copy the URLs from this admin onto your TVs.
+        The menu data lives as a real file on this server (see <code>api/menus.php</code>) —
+        not in this browser only, and not in any third-party service. Every device that opens
+        this site reads and writes the same file, so there's exactly one source of truth no
+        matter how many computers or screens are involved. Reading needs nothing set up; a
+        write key (below) is required to save changes, so a stranger who finds a display URL
+        can't overwrite your menus.
       </p>
       <div class="field"><span>Status</span>
         <div id="sync-state" class="sync-fact"></div>
       </div>
-      <div class="field"><span>Last synced</span>
+      <div class="field"><span>Last saved to server</span>
         <div id="sync-last" class="sync-fact"></div>
       </div>
-      <div class="field"><span>Admin link for another computer (bookmark this to edit the same boards elsewhere)</span>
-        <div class="display-link"><code id="sync-admin-link"></code>
-          <button class="icon" id="btn-copy-admin-link">Copy</button>
-        </div>
+      <label class="field"><span>Write key (this browser)</span>
+        <input type="password" id="sync-token" placeholder="paste a key from another admin browser, or claim one below">
+      </label>
+      <div id="sync-claim-result" class="hint"></div>
+      <div class="modal-actions" style="margin-top:0">
+        <button id="btn-claim-token" title="Works once per server — for the very first admin to set this up">Get write key</button>
+        <span class="spacer" style="flex:1"></span>
+        <button id="btn-save-token" class="primary">Save key</button>
       </div>
-      <div class="field"><span>No-cloud fallback — bundle the data with the site</span>
+      <p class="hint" style="margin-top:14px">
+        To edit from a second computer, copy this key (it won't be shown again by "Get write
+        key") and paste it into that browser's Server Sync panel.
+      </p>
+      <div class="field"><span>Backup — download a copy of everything</span>
         <div class="sync-fact">
-          If a player can't reach the sync channel (or its URL has no sync id), it falls back to
-          the site's <code>data/menus.json</code>. Download your current data and commit it there
-          so every board works even without the cloud channel.
+          The server also keeps its own timestamped backups (<code>data/backups/</code>) before every
+          save, but it's worth keeping your own copy too.
           <button id="btn-download-publish" style="margin-left:8px">Download menus.json</button>
         </div>
       </div>
       <div class="modal-actions">
-        <button id="btn-new-channel" class="danger-ghost" title="Only if the channel is broken — every TV needs new URLs afterward">Start new channel</button>
         <span class="spacer" style="flex:1"></span>
         <button id="btn-sync-close" class="primary">Close</button>
       </div>

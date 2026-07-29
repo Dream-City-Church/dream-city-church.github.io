@@ -3,15 +3,16 @@
 // Chromeless, non-interactive menu board for TVs / digital signage.
 //
 // Usage:
-//   display.html?location=<slug>&sync=<channel id>   scheduled screen
-//   display.html?menu=<slug>&sync=<channel id>       always one menu
+//   display.html?location=<slug>   scheduled screen
+//   display.html?menu=<slug>       always one menu
 //   ...&preview=1   (admin live preview - local data only)
 //
 // Data sources, newest wins:
 //   1. This device's localStorage (instant updates while editing here)
-//   2. The cloud sync channel (?sync=..., polled - updated by the admin
-//      automatically after every change)
-//   3. data/menus.json in this repo (fallback when no sync id is known)
+//   2. This site's server (api/menus.php, polled - the durable source of
+//      truth every device shares, updated by the admin after every change)
+//   3. data/menus.json bundled with the site (fallback only if the server
+//      endpoint itself is unreachable, e.g. before api/ is deployed)
 //
 // A location decides WHICH menu is on screen right now from its weekly /
 // single-date schedule (falling back to its default menu), so one admin
@@ -21,7 +22,7 @@
 (function () {
   'use strict';
 
-  var POLL_MS = 20000;          // how often to check for published changes
+  var POLL_MS = 20000;          // how often to check for data changes
   var CLOCK_MS = 30000;         // how often to re-check the schedule clock
   var RELOAD_MS = 12 * 3600e3;  // full page refresh every 12h (kiosk health)
 
@@ -29,7 +30,6 @@
   var params = new URLSearchParams(window.location.search);
   var menuKey = params.get('menu') || '';
   var locationKey = params.get('location') || '';
-  var syncParam = params.get('sync') || '';
   var isPreview = params.get('preview') === '1';
 
   var state = null;        // best data we've seen so far
@@ -101,14 +101,14 @@
     }
     wrap.appendChild(p);
 
-    // The #1 cause of "my menus aren't on the TV": the player never received
-    // the real data and is showing the built-in sample. Say so, loudly.
+    // The #1 cause of "my menus aren't on the TV": the player can't reach
+    // this site's server and is showing the built-in sample. Say so, loudly.
     if (state && state.seed) {
       var seedWarn = document.createElement('p');
       seedWarn.style.color = '#e0a83c';
       seedWarn.textContent = '⚠ This player is showing the built-in SAMPLE data — it has not received your real menus. ' +
-        'Its URL is probably missing the sync id: copy the display URL from the admin (it ends with &sync=…) onto this player. ' +
-        'Or use Sync Info → “Download menus.json” in the admin and publish it as data/menus.json with the site.';
+        'Check that this player can reach ' + window.location.origin + '/api/menus.php (open that URL in a browser on the same network), ' +
+        'and that the site has been saved from the admin at least once.';
       wrap.appendChild(seedWarn);
     }
 
@@ -139,9 +139,6 @@
         var li = document.createElement('li');
         var a = document.createElement('a');
         var url = window.location.pathname + '?' + param + '=' + encodeURIComponent(m.slug || m.id);
-        if (syncParam || (state && state.syncId)) {
-          url += '&sync=' + encodeURIComponent(syncParam || state.syncId);
-        }
         a.href = url;
         a.textContent = m.name;
         li.appendChild(a);
@@ -170,44 +167,24 @@
     if (local) state = PC.newerOf(state, local);
   }
 
-  function syncId() {
-    // The newest data we've adopted knows the CURRENT channel; the URL param
-    // is only the bootstrap. If the admin ever recreated the channel, a TV
-    // with the old URL self-heals onto the new channel as soon as any data
-    // source hands it the new id.
-    return (state && state.syncId) || syncParam || '';
-  }
-
-  // Poll BOTH data sources every cycle: the sync channel (live edits) and the
-  // published file shipped with the site (same-origin, always reachable, and
-  // the rescue path for players whose URL has a stale or missing sync id).
-  // newerOf + the seed rule decide which copy wins, so polling both is safe.
+  // The server (api/menus.php, same origin as this page) is the durable
+  // source every device shares. Only if that endpoint itself is entirely
+  // unreachable do we fall back to the static data/menus.json bundled with
+  // the site, which is always at least the shipped sample.
   function pollPublished() {
-    var id = syncId();
-    var channelStatus = null;
-    var fileStatus = null;
-
-    var file = PC.fetchPublished().then(function (published) {
-      fileStatus = published && published.seed
-        ? 'published file has only sample data'
-        : 'published file OK';
+    PC.sync.get().then(function (published) {
+      dataStatus = published && published.seed ? 'server has only sample data' : 'connected to server';
       if (published) state = PC.newerOf(state, published);
-    }).catch(function () {
-      fileStatus = 'published file unreachable';
-    });
-
-    var channel = id ? PC.sync.get(id).then(function (published) {
-      channelStatus = 'sync channel connected';
-      if (published) state = PC.newerOf(state, published);
-    }).catch(function (err) {
-      channelStatus = 'sync channel unreachable' +
-        (err && err.status ? ' (HTTP ' + err.status + ')' : '') +
-        ' — re-copy the display URL from the admin or check the player’s internet access';
-    }) : Promise.resolve();
-
-    Promise.all([file, channel]).then(function () {
-      dataStatus = [channelStatus, fileStatus].filter(Boolean).join(' · ');
       render();
+    }).catch(function (err) {
+      dataStatus = 'server unreachable' + (err && err.status ? ' (HTTP ' + err.status + ')' : '') +
+        ' — checking bundled sample';
+      PC.fetchPublished().then(function (published) {
+        if (published) state = PC.newerOf(state, published);
+        render();
+      }).catch(function () {
+        render();
+      });
     });
   }
 

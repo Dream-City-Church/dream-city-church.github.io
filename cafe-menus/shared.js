@@ -442,52 +442,56 @@ var PC = (function () {
     return String(a.updatedAt || '') >= String(b.updatedAt || '') ? a : b;
   }
 
-  //// ---------- Cloud sync (zero setup) ----------
-  // Anonymous JSON storage on jsonblob.com — free, no account, no token.
-  // The admin creates a sync "channel" automatically and pushes the menu
-  // data into it after every change; displays poll it. The channel id
-  // travels in the display/admin URLs (?sync=...), so nothing needs to be
-  // configured on any device.
+  //// ---------- Server sync (same-origin, durable) ----------
+  // The menu data lives as a real file on whatever server hosts this app
+  // (via api/menus.php - see that file for the storage/locking/backup
+  // details), not in any browser's storage and not in a third-party
+  // paste-bin. Every device that opens this site talks to the SAME
+  // endpoint at the SAME origin, so there is exactly one source of truth
+  // no matter how many computers, browsers, or screens are involved.
 
-  var SYNC_BASE = 'https://jsonblob.com/api/jsonBlob';
-  try {
-    // Test/override hook (e.g. point at a self-hosted store)
-    SYNC_BASE = localStorage.getItem('phoenixCafe.syncBase') || SYNC_BASE;
-  } catch (e) {}
+  var API_URL = 'api/menus.php';
+  var TOKEN_KEY = 'phoenixCafe.writeToken';
 
-  function syncCreate(state) {
-    return fetch(SYNC_BASE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(state)
-    }).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      var loc = res.headers.get('Location') || '';
-      var id = loc.split('/').filter(Boolean).pop();
-      if (!id) throw new Error('No channel id returned');
-      return id;
+  function getWriteToken() {
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function setWriteToken(token) {
+    try { localStorage.setItem(TOKEN_KEY, token || ''); } catch (e) {}
+  }
+
+  // One-time reveal of this server's write token, so the first admin to
+  // open the app doesn't have to log into the server and read a file by
+  // hand. Only works once per server - see api/menus.php.
+  function claimWriteToken() {
+    return fetch(API_URL + '?claim=1', { cache: 'no-store' }).then(function (res) {
+      return res.json().then(function (json) {
+        if (!res.ok) throw new Error(json.error || ('HTTP ' + res.status));
+        setWriteToken(json.token);
+        return json.token;
+      });
     });
   }
 
-  function syncGet(id) {
-    return fetch(SYNC_BASE + '/' + encodeURIComponent(id), {
-      headers: { 'Accept': 'application/json' },
-      cache: 'no-store'
-    }).then(function (res) {
+  function syncGet() {
+    return fetch(API_URL, { cache: 'no-store' }).then(function (res) {
       if (!res.ok) { var e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
       return res.json();
     }).then(normalizeState);
   }
 
-  function syncPut(id, state, opts) {
-    return fetch(SYNC_BASE + '/' + encodeURIComponent(id), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+  function syncPut(state, opts) {
+    return fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getWriteToken() },
       body: JSON.stringify(state),
       keepalive: !!(opts && opts.keepalive)
     }).then(function (res) {
-      if (!res.ok) { var e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
-      return true;
+      return res.json().catch(function () { return {}; }).then(function (json) {
+        if (!res.ok) { var e = new Error(json.error || ('HTTP ' + res.status)); e.status = res.status; throw e; }
+        return true;
+      });
     });
   }
 
@@ -810,7 +814,7 @@ var PC = (function () {
     save: save,
     subscribe: subscribe,
     fetchPublished: fetchPublished,
-    sync: { create: syncCreate, get: syncGet, put: syncPut },
+    sync: { get: syncGet, put: syncPut, claimToken: claimWriteToken, getToken: getWriteToken, setToken: setWriteToken },
     newerOf: newerOf,
     findMenu: findMenu,
     menuById: menuById,

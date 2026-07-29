@@ -78,7 +78,7 @@
   <script src="shared.js"></script>
   <script>
     (function () {
-      function fill(listId, entries, param, syncId, emptyText) {
+      function fill(listId, entries, param, emptyText) {
         var list = document.getElementById(listId);
         list.innerHTML = '';
         if (!entries.length) {
@@ -92,7 +92,6 @@
           var li = document.createElement('li');
           var a = document.createElement('a');
           var url = 'display.html?' + param + '=' + encodeURIComponent(m.slug || m.id);
-          if (syncId) url += '&sync=' + encodeURIComponent(syncId);
           a.href = url;
           a.appendChild(document.createTextNode(m.name));
           var go = document.createElement('span');
@@ -104,15 +103,14 @@
         });
       }
       function show(state) {
-        var syncId = (state && state.syncId) || '';
-        fill('locations', (state && state.locations) || [], 'location', syncId,
+        fill('locations', (state && state.locations) || [], 'location',
           'No screens yet — add a location in the admin.');
-        fill('menus', (state && state.menus) || [], 'menu', syncId,
+        fill('menus', (state && state.menus) || [], 'menu',
           'No menus yet — create one in the admin.');
       }
       var local = PC.load();
       if (local) show(local);
-      PC.fetchPublished().then(function (published) {
+      PC.sync.get().then(function (published) {
         show(PC.newerOf(local, published));
       }).catch(function () {
         show(local || null);

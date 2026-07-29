@@ -1,0 +1,6 @@
+# Runtime data generated on the live server - never the app's source.
+data/store.json
+data/backups/*.json
+api/.data/token.php
+api/.data/claimed.flag
+api/.data/store.lock

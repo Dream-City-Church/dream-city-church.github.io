@@ -2,8 +2,8 @@
 // Phoenix Cafe Menu Board - Admin
 // Edit menus/sections/items, control all styling, define physical screen
 // locations, and schedule which menu each location shows (Outlook-style
-// week calendar). Changes save locally right away and sync to a zero-setup
-// cloud channel automatically so every board updates on its own.
+// week calendar). Changes save locally right away and sync to this same
+// server (see api/menus.php) so every board updates on its own.
 ////
 
 (function () {
@@ -75,7 +75,6 @@
   var saveTimer = null;
   var syncTimer = null;
   var syncing = false;
-  var creatingChannel = false;
   var syncError = '';
   var previewAspect = '16:9';
   try { previewAspect = localStorage.getItem(ASPECT_KEY) || '16:9'; } catch (e) {}
@@ -105,16 +104,19 @@
   //// ---------- Saving (local) ----------
 
   function scheduleSave() {
+    // Persist to localStorage RIGHT NOW, synchronously - never lose an edit
+    // to a reload/close that happens before a debounce timer fires. Only
+    // the (comparatively expensive) network sync below is worth debouncing.
+    // A user edit also turns starter data into real data — real data always
+    // wins over any freshly-deployed data/menus.json starter copy.
+    state.seed = false;
+    PC.save(state);
     setStatus('Saving…', 'dirty');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(doSave, SAVE_DEBOUNCE_MS);
   }
 
   function doSave() {
-    // A user edit turns starter data into real data — real data always wins
-    // over any freshly-deployed data/menus.json starter copy.
-    state.seed = false;
-    PC.save(state);
     refreshStatus();
     scheduleSync();
   }
@@ -138,41 +140,19 @@
   }
 
   function refreshStatus() {
-    if (syncing || creatingChannel) { setStatus('Syncing to boards…', 'dirty'); return; }
-    if (syncError) { setStatus('Sync problem — boards may be behind (' + syncError + ')', 'error'); return; }
-    if (!state.syncId) { setStatus('Saved here · board sync starting…', 'dirty'); return; }
+    if (syncing) { setStatus('Saving to server…', 'dirty'); return; }
+    if (syncError) { setStatus('Server sync problem — boards may be behind (' + syncError + ')', 'error'); return; }
+    if (!PC.sync.getToken()) { setStatus('Saved here · server write key not set up (Server Sync)', 'error'); return; }
     var meta = loadSyncMeta();
     if (meta.syncedUpdatedAt !== state.updatedAt) {
-      setStatus('Saved · syncing shortly…', 'dirty');
+      setStatus('Saved · syncing to server shortly…', 'dirty');
     } else {
       var when = meta.at ? new Date(meta.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-      setStatus('Synced to boards' + (when ? ' · ' + when : ''), 'ok');
+      setStatus('Synced to server' + (when ? ' · ' + when : ''), 'ok');
     }
   }
 
-  //// ---------- Cloud sync (automatic, zero setup) ----------
-
-  function ensureChannel() {
-    if (state.syncId) return Promise.resolve(state.syncId);
-    if (creatingChannel) return Promise.resolve(null);
-    creatingChannel = true;
-    refreshStatus();
-    return PC.sync.create(state).then(function (id) {
-      creatingChannel = false;
-      syncError = '';
-      state.syncId = id;
-      PC.save(state);
-      saveSyncMeta({ syncedUpdatedAt: state.updatedAt, at: new Date().toISOString() });
-      refreshStatus();
-      renderEditor(); // display URLs now include the sync id
-      return id;
-    }).catch(function (err) {
-      creatingChannel = false;
-      syncError = err.message || 'offline';
-      refreshStatus();
-      return null;
-    });
-  }
+  //// ---------- Server sync (same-origin, durable - see api/menus.php) ----------
 
   function scheduleSync() {
     clearTimeout(syncTimer);
@@ -180,14 +160,12 @@
   }
 
   function doSync(opts) {
-    if (!state.syncId) {
-      return ensureChannel().then(function (id) { return !!id; });
-    }
+    if (!PC.sync.getToken()) { refreshStatus(); return Promise.resolve(false); }
     if (syncing) { scheduleSync(); return Promise.resolve(false); }
     syncing = true;
     refreshStatus();
     var syncedUpdatedAt = state.updatedAt;
-    return PC.sync.put(state.syncId, state, opts).then(function () {
+    return PC.sync.put(state, opts).then(function () {
       syncing = false;
       syncError = '';
       saveSyncMeta({ syncedUpdatedAt: syncedUpdatedAt, at: new Date().toISOString() });
@@ -195,35 +173,21 @@
       return true;
     }).catch(function (err) {
       syncing = false;
-      if (err.status === 404) {
-        // Channel expired/vanished - make a new one and warn loudly,
-        // because TVs pointed at the old sync id need their URL updated.
-        state.syncId = '';
-        return ensureChannel().then(function (id) {
-          if (id) {
-            toast('Sync channel was recreated — re-copy the display URLs onto your TVs.');
-            openSyncInfo();
-          }
-          return !!id;
-        });
-      }
-      syncError = err.message || 'offline';
+      syncError = err.status === 401 ? 'write key rejected — open Server Sync' : (err.message || 'offline');
       refreshStatus();
       return false;
     });
   }
 
-  // Adopt whatever is newer between what we have and the channel's copy
-  // (e.g. edits made from another computer).
-  function pullFromChannel() {
-    if (!state.syncId) return Promise.resolve(false);
-    var id = state.syncId;
-    return PC.sync.get(id).then(function (remote) {
+  // Adopt whatever is newer between what we have and the server's copy
+  // (e.g. edits made from another computer, or another admin browser).
+  function pullFromServer() {
+    return PC.sync.get().then(function (remote) {
       if (!remote || !remote.menus) return false;
-      remote.syncId = id;
-      // Adopt the channel copy when it's newer — or whenever what we have is
-      // only starter data (the channel always holds real, user-edited data).
-      if ((state.seed && remote.menus.length) ||
+      // Adopt the server copy when it's newer — or whenever what we have is
+      // only starter data (the server always holds real, user-edited data
+      // once anyone has saved anything).
+      if ((state.seed && !remote.seed) ||
           String(remote.updatedAt || '') > String(state.updatedAt || '')) {
         state = remote;
         ensureValidSelection();
@@ -246,21 +210,36 @@
     }
   }
 
-  //// ---------- Sync info modal ----------
-
-  function adminSyncUrl() {
-    var base = window.location.href.split('?')[0];
-    return base + (state.syncId ? '?sync=' + encodeURIComponent(state.syncId) : '');
-  }
+  //// ---------- Server Sync modal ----------
 
   function openSyncInfo() {
     var meta = loadSyncMeta();
-    $('#sync-state').textContent = state.syncId
-      ? (syncError ? 'Sync problem: ' + syncError : 'Connected — boards update automatically.')
-      : 'Setting up… (needs internet)';
-    $('#sync-admin-link').textContent = adminSyncUrl();
+    var token = PC.sync.getToken();
+    $('#sync-token').value = token;
+    $('#sync-state').textContent = !token
+      ? 'Not set up yet — click "Get write key" below (works once per server) or paste a key from another admin browser.'
+      : (syncError ? 'Problem: ' + syncError : 'Connected — this browser can save to the server.');
     $('#sync-last').textContent = meta.at ? new Date(meta.at).toLocaleString() : 'never';
+    $('#sync-claim-result').textContent = '';
+    $('#sync-claim-result').className = '';
     $('#sync-modal').classList.add('open');
+  }
+
+  function claimToken() {
+    var out = $('#sync-claim-result');
+    out.className = '';
+    out.textContent = 'Requesting…';
+    PC.sync.claimToken().then(function (token) {
+      $('#sync-token').value = token;
+      out.className = 'ok';
+      out.textContent = 'Got it — this browser can now save to the server.';
+      syncError = '';
+      refreshStatus();
+      doSync();
+    }).catch(function (err) {
+      out.className = 'error';
+      out.textContent = err.message || 'Could not reach the server.';
+    });
   }
 
   //// ---------- Sidebar ----------
@@ -301,17 +280,12 @@
     return window.location.href.replace(/admin\.html.*$/, '');
   }
 
-  function withSync(url) {
-    if (state.syncId) url += '&sync=' + encodeURIComponent(state.syncId);
-    return url;
-  }
-
   function displayUrlFor(menu) {
-    return withSync(baseUrl() + 'display.html?menu=' + encodeURIComponent(menu.slug || menu.id));
+    return baseUrl() + 'display.html?menu=' + encodeURIComponent(menu.slug || menu.id);
   }
 
   function displayUrlForLocation(loc) {
-    return withSync(baseUrl() + 'display.html?location=' + encodeURIComponent(loc.slug || loc.id));
+    return baseUrl() + 'display.html?location=' + encodeURIComponent(loc.slug || loc.id);
   }
 
   function copyText(text, doneMsg) {
@@ -1430,7 +1404,7 @@
     PC.save(state);
     clearTimeout(syncTimer);
     doSync().then(function (ok) {
-      if (ok) toast('Synced — boards update within ~30 seconds.');
+      if (ok) toast('Saved to the server — boards update within ~30 seconds.');
     });
   });
 
@@ -1441,20 +1415,15 @@
   $('#sync-modal').addEventListener('click', function (ev) {
     if (ev.target === $('#sync-modal')) $('#sync-modal').classList.remove('open');
   });
-  $('#btn-copy-admin-link').addEventListener('click', function () {
-    copyText(adminSyncUrl(), 'Admin link copied');
-  });
-  $('#btn-new-channel').addEventListener('click', function () {
-    if (!confirm('Start a NEW sync channel? Every TV will need its display URL re-copied. Only do this if the current channel is broken or was tampered with.')) return;
-    state.syncId = '';
-    saveSyncMeta({});
-    ensureChannel().then(function (id) {
-      if (id) {
-        toast('New sync channel created — re-copy the display URLs.');
-        openSyncInfo();
-        renderEditor();
-      }
-    });
+  $('#btn-claim-token').addEventListener('click', claimToken);
+  $('#btn-save-token').addEventListener('click', function () {
+    var token = $('#sync-token').value.trim();
+    PC.sync.setToken(token);
+    syncError = '';
+    refreshStatus();
+    toast(token ? 'Write key saved on this browser' : 'Write key cleared');
+    if (token) doSync();
+    openSyncInfo();
   });
 
   // Schedule event modal
@@ -1509,19 +1478,18 @@
     URL.revokeObjectURL(a.href);
   });
 
-  // Publish file: the current data, ready to commit as data/menus.json so
-  // boards work even without the cloud sync channel. Not marked as seed —
-  // this is real data and should win over the built-in sample.
+  // A personal backup copy, on top of the server's own automatic
+  // timestamped backups (data/backups/) - never hurts to have your own.
   $('#btn-download-publish').addEventListener('click', function () {
     var copy = PC.clone(state);
     copy.seed = false;
     var blob = new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'menus.json';
+    a.download = 'menus-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     a.click();
     URL.revokeObjectURL(a.href);
-    toast('Save this as data/menus.json in the site folder and redeploy.');
+    toast('Backup downloaded');
   });
 
   $('#btn-import').addEventListener('click', function () {
@@ -1537,9 +1505,6 @@
         var imported = PC.normalizeState(JSON.parse(reader.result));
         if (!imported || !imported.menus) throw new Error('bad format');
         if (!confirm('Replace ALL current menus with the ' + imported.menus.length + ' menu(s) from this file?')) return;
-        // Keep our existing sync channel so TVs don't need new URLs,
-        // unless we don't have one and the file does.
-        imported.syncId = state.syncId || imported.syncId || '';
         state = imported;
         sel.kind = 'menu';
         sel.id = state.menus.length ? state.menus[0].id : null;
@@ -1556,13 +1521,13 @@
   window.addEventListener('resize', sizePreview);
 
   // Pull remote edits (from another admin computer) periodically and on focus.
-  setInterval(pullFromChannel, PULL_INTERVAL_MS);
-  window.addEventListener('focus', function () { pullFromChannel(); });
+  setInterval(pullFromServer, PULL_INTERVAL_MS);
+  window.addEventListener('focus', function () { pullFromServer(); });
 
   // Last-ditch flush if the tab closes with unsynced changes.
   window.addEventListener('beforeunload', function (ev) {
     var meta = loadSyncMeta();
-    if (state.syncId && meta.syncedUpdatedAt !== state.updatedAt) {
+    if (PC.sync.getToken() && meta.syncedUpdatedAt !== state.updatedAt) {
       clearTimeout(syncTimer);
       doSync({ keepalive: true });
       ev.preventDefault();
@@ -1574,64 +1539,48 @@
 
   function boot() {
     setAspect(previewAspect);
-    var urlSync = new URLSearchParams(window.location.search).get('sync');
 
-    if (urlSync) {
-      // Opened from a shared admin link: adopt that sync channel.
-      PC.sync.get(urlSync).then(function (remote) {
-        if (remote && remote.menus && remote.menus.length &&
-            (seededFresh || state.seed || String(remote.updatedAt || '') > String(state.updatedAt || ''))) {
-          state = remote;
-        }
-        state.syncId = urlSync;
-        ensureValidSelection();
-        sel.id = sel.id || (state.menus.length ? state.menus[0].id : null);
-        PC.save(state);
-        saveSyncMeta({ syncedUpdatedAt: state.updatedAt, at: new Date().toISOString() });
-        renderAll();
-      }).catch(function () {
-        renderAll();
-        toast('Could not reach the sync channel from this link.');
-      });
-      return;
-    }
-
-    if (state.syncId) {
+    function afterMerge(fromServer) {
+      ensureValidSelection();
+      sel.id = sel.id || (state.menus.length ? state.menus[0].id : null);
+      PC.save(state);
+      if (fromServer) saveSyncMeta({ syncedUpdatedAt: state.updatedAt, at: new Date().toISOString() });
       renderAll();
-      pullFromChannel();
-      return;
+      if (!PC.sync.getToken()) {
+        // First-ever run against a fresh server: try to silently claim the
+        // write key so this admin can save with zero manual setup. This
+        // only succeeds once per server (see api/menus.php) - if someone
+        // already claimed it, this just fails quietly, and Server Sync
+        // explains how to get the key from whoever did.
+        PC.sync.claimToken().then(function () { refreshStatus(); }).catch(function () {});
+      }
     }
 
-    if (seededFresh) {
-      // Brand-new browser with no sync link: prefer the repo's published
-      // data over the built-in sample, then start a sync channel. If the
-      // published file names a sync channel, pull it BEFORE saving anything
-      // locally — saving re-stamps updatedAt, which would make a stale file
-      // beat the live channel and push old data over everyone's boards.
-      PC.fetchPublished().then(function (published) {
-        if (published && published.menus.length) {
-          state = published;
-          ensureValidSelection();
-          sel.id = state.menus[0].id;
-        }
-        renderAll();
-        if (state.syncId) {
-          pullFromChannel().then(function (adopted) {
-            if (!adopted) PC.save(state);
-          });
-        } else {
-          PC.save(state);
-          ensureChannel();
-        }
-      }).catch(function () {
-        PC.save(state);
-        renderAll();
-        ensureChannel();
-      });
-    } else {
-      renderAll();
-      ensureChannel();
-    }
+    PC.sync.get().then(function (remote) {
+      // The server (api/menus.php) is the durable source of truth. Adopt
+      // its copy whenever: this is a brand-new browser, what we have here
+      // is only starter data, or the server's copy is simply newer (e.g.
+      // edited from another computer).
+      if (remote && remote.menus &&
+          (seededFresh || (state.seed && !remote.seed) ||
+           String(remote.updatedAt || '') > String(state.updatedAt || ''))) {
+        state = remote;
+      }
+      afterMerge(true);
+    }).catch(function () {
+      // Server unreachable (offline, or api/ not deployed yet) - fall back
+      // to the bundled sample if this browser has nothing of its own yet,
+      // then keep working from whatever local data exists.
+      toast('Could not reach the server — showing this browser\'s last saved copy.');
+      if (seededFresh) {
+        PC.fetchPublished().then(function (published) {
+          if (published && published.menus.length) state = published;
+          afterMerge(false);
+        }).catch(function () { afterMerge(false); });
+      } else {
+        afterMerge(false);
+      }
+    });
   }
 
   boot();
