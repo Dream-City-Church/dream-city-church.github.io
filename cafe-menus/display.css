@@ -45,6 +45,8 @@ html, body {
   max-width: var(--pc-max-width, none);
   margin: 0 auto;
   text-align: var(--pc-align, left);
+  display: flex;
+  flex-direction: column;
 }
 
 .pc-empty {
@@ -55,6 +57,7 @@ html, body {
 }
 
 .pc-menu-title {
+  flex: none;
   margin: 0 0 0.5em 0;
   font-family: var(--pc-heading-font, sans-serif);
   font-size: var(--pc-menu-title-size, 2.8em);
@@ -65,8 +68,19 @@ html, body {
 }
 
 .pc-columns {
+  /* A definite height (via the flex item below) plus column-fill: auto
+     makes column 1 fill up completely before anything spills into column
+     2. Without a definite height, multicol always falls back to
+     "balance" mode regardless of column-fill - and balance's binary
+     search for an even split can strand column 1 a whole item short,
+     with everything after (including later sections) shifted into
+     column 2, since items and section titles are indivisible blocks
+     (break-inside/break-after: avoid-column) of uneven height. */
+  flex: 1 1 auto;
+  min-height: 0;
   column-count: var(--pc-columns, 2);
   column-gap: var(--pc-column-gap, 2.4em);
+  column-fill: auto;
 }
 
 .pc-section {
