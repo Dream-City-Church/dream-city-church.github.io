@@ -1,0 +1,511 @@
+/* ==========================================================================
+   Dream City Church – Custom Form widget, DARK page variant
+   Built for: Celebration of Christmas Gift Card Giveaway (form 2290)
+   Usage:  <mpp-custom-form customcss="https://dream-city-church.github.io/widget-styles-coc-giftcard-dark.css">
+
+   Loads the standard DCC widget theme first, then re-skins the form for a
+   black background: labels sit above each field (no floating labels),
+   large touch targets, single-column layout on phones.
+   ========================================================================== */
+
+@import url(/widget-styles-100yr.css);
+
+/* ---------- 1. Tokens (edit these to re-tune the look) ---------- */
+:host {
+    --df-text: #f6f2ea;            /* main text on the dark page      */
+    --df-text-muted: #b8b2a7;      /* helper text, counters           */
+    --df-accent: #d9b35b;          /* gold, matches the COC logo      */
+    --df-accent-soft: rgba(217, 179, 91, 0.35);
+    --df-field-bg: #17171b;
+    --df-field-bg-focus: #1f1f25;
+    --df-field-border: #5a5a63;
+    --df-error: #ff8080;
+    --df-valid: #6fcf8e;
+    --df-radius: 12px;
+    --df-gap: 16px;
+    --df-max-width: 640px;
+
+    /* Re-point the base theme's variables so anything not restyled
+       below still comes out light-on-dark. */
+    --root-text-color: var(--df-text);
+    --alt-text-color: var(--df-text-muted);
+    --form-field-color: var(--df-text);
+    --form-field-bgcolor: var(--df-field-bg);
+    --form-field-bgcolor--active: var(--df-field-bg-focus);
+    --form-field-border: var(--df-field-border);
+    --form-field-border--active: var(--df-accent);
+    --form-field-boxshadow--active: 0 0 0 3px var(--df-accent-soft);
+    --form-invalid: var(--df-error);
+    --form-valid: var(--df-valid);
+
+    display: block;
+    color-scheme: dark;            /* dark native dropdown list, scrollbars, autofill */
+    color: var(--df-text);
+    text-align: left;
+}
+
+/* ---------- 2. Container & headings ---------- */
+.mppw-component-container {
+    max-width: var(--df-max-width);
+    margin: 0 auto;
+    padding: 0 16px 32px;
+    box-sizing: border-box;
+    text-align: left;
+    color: var(--df-text);
+    -webkit-text-size-adjust: 100%;
+}
+
+.mppw-component-container *,
+.mppw-component-container *::before,
+.mppw-component-container *::after {
+    box-sizing: border-box;
+}
+
+.mppw-form-wrapper h1 {
+    display: block !important;
+    margin: 0 0 8px;
+    color: var(--df-text);
+    font-size: clamp(1.6rem, 6vw, 2.25rem);
+    line-height: 1.15;
+    font-weight: 700;
+    text-align: center;
+    text-wrap: balance;
+}
+
+/* Hide the empty description / details blocks so they add no gap */
+#customFormDescription:empty,
+.mpp-innerpage:has(> #customFormDescription:empty) {
+    display: none;
+}
+
+#customFormDescription {
+    color: var(--df-text);
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    text-align: center;
+}
+
+/* Section headings: Contact / Address / Personal Details */
+#customForm h3 {
+    margin: 28px 0 14px;
+    padding: 0 0 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    color: var(--df-accent);
+    font-size: 0.875rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-align: left;
+}
+
+#customForm h4 {
+    margin: 16px 0;
+    color: var(--df-text-muted);
+    font-size: 0.95rem;
+    line-height: 1.45;
+    font-weight: 400;
+}
+
+/* ---------- 3. Grid ---------- */
+.mppw-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--df-gap);
+    margin: 0;
+}
+
+.mppw-col,
+.mpp-customform-col-4 {
+    flex: 1 1 0;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    padding: 0;
+    float: none;
+}
+
+/* ---------- 4. Fields: label above the control ---------- */
+.mppw-form-field {
+    position: relative;
+    display: flex;
+    flex-direction: column-reverse;   /* markup is control-then-label */
+    margin: 0 0 18px;
+    padding: 0;
+}
+
+.mppw-form-field .mppw-form-field__label,
+.mppw-form-field .mppw-form-field__control:focus + .mppw-form-field__label,
+.mppw-form-field .mppw-form-field__control:not([value=""]) + .mppw-form-field__label {
+    position: static;
+    display: block;
+    inset: auto;
+    width: auto;
+    margin: 0 0 6px;
+    padding: 0 !important;
+    transform: none;
+    background: none !important;
+    color: var(--df-text);
+    font-size: 0.95rem;
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-align: left;
+    pointer-events: auto;
+    opacity: 1;
+}
+
+.mppw-form-field .mppw-form-field__control,
+.mppw-form-field-alt .mppw-form-field__control {
+    display: block;
+    width: 100%;
+    min-height: 52px;
+    margin: 0;
+    padding: 14px 16px !important;
+    border: 1.5px solid var(--df-field-border);
+    border-radius: var(--df-radius);
+    background-color: var(--df-field-bg) !important;
+    color: var(--df-text);
+    font-family: inherit;
+    font-size: 1.0625rem;             /* 17px: no zoom-on-focus in iOS Safari */
+    line-height: 1.3;
+    font-weight: 500;
+    box-shadow: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.mppw-form-field .mppw-form-field__control:hover,
+.mppw-form-field-alt .mppw-form-field__control:hover {
+    border-color: #85858f;
+}
+
+.mppw-form-field .mppw-form-field__control:focus,
+.mppw-form-field .mppw-form-field__control:focus-visible,
+.mppw-form-field-alt .mppw-form-field__control:focus,
+.mppw-form-field-alt .mppw-form-field__control:focus-visible {
+    border: 1.5px solid var(--df-accent);
+    outline: none;
+    background-color: var(--df-field-bg-focus) !important;
+    box-shadow: 0 0 0 3px var(--df-accent-soft);
+}
+
+.mppw-form-field__control::placeholder {
+    color: var(--df-text-muted);
+    opacity: 1;
+}
+
+/* Browser autofill: keep the dark field instead of the pale yellow/blue fill */
+.mppw-form-field__control:-webkit-autofill,
+.mppw-form-field__control:-webkit-autofill:hover,
+.mppw-form-field__control:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--df-text);
+    caret-color: var(--df-text);
+    -webkit-box-shadow: 0 0 0 1000px var(--df-field-bg) inset;
+    box-shadow: 0 0 0 1000px var(--df-field-bg) inset;
+    transition: background-color 9999s ease-out;
+}
+
+/* Dropdowns */
+select.mppw-form-field__control {
+    padding-right: 44px !important;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path d='M3 6l5 5 5-5' fill='none' stroke='%23f6f2ea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 16px center !important;
+    background-size: 16px 16px !important;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+select.mppw-form-field__control option {
+    background-color: #1f1f25;
+    color: var(--df-text);
+}
+
+/* ---------- 5. "Alt" fields (custom questions: label is before the control) ---------- */
+.mppw-form-field-alt {
+    margin: 0 0 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+}
+
+.mppw-form-field-alt .mppw-form-field__alt-label {
+    display: block;
+    margin: 0 0 6px;
+    padding: 0;
+    color: var(--df-text);
+    text-align: left;
+}
+
+.mppw-form-field-alt .mppw-form-field__alt-label-container {
+    display: block;
+}
+
+label .mppw-form-field__alt-label-container .mppw-form-field__alt-label-content {
+    display: block;
+    color: var(--df-text);
+    font-size: 0.95rem;
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+.mppw-form-field textarea.mppw-form-field__control,
+.mppw-form-field-alt textarea.mppw-form-field__control {
+    min-height: 128px;
+    line-height: 1.5;
+    resize: vertical;
+}
+
+.mppw-textarea-counter {
+    margin-top: 4px;
+    color: var(--df-text-muted);
+    font-size: 0.8125rem;
+    text-align: right;
+}
+
+/* Instruction / note text between questions */
+.mppw-form-field_instruction_font {
+    color: var(--df-text);
+    font-size: 1rem;
+    line-height: 1.5;
+}
+
+p.mppw-form-field_instruction_font {
+    margin: 14px 0 4px;
+    padding: 12px 14px;
+    border-left: 3px solid var(--df-accent);
+    border-radius: 0 var(--df-radius) var(--df-radius) 0;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--df-text);
+}
+
+/* ---------- 6. Checkbox: whole row is one big tap target ---------- */
+.mppw-form-field .mpp-household--checkbox.mppw-form-field__control {
+    min-height: 0;
+    margin: 0;
+    padding: 0 !important;
+    line-height: 1.4;
+    overflow: hidden;
+}
+
+.mpp-household--checkbox.mppw-form-field__control > label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 56px;
+    margin: 0;
+    padding: 14px 16px;
+    line-height: 1.4;
+    cursor: pointer;
+}
+
+.mpp-household--checkbox label .mppw-form-field_instruction_font {
+    flex: 1 1 auto;
+    margin: 0;
+    padding: 0;
+    color: var(--df-text);
+    font-size: 1rem;
+    line-height: 1.4;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* !important here: the base widget stylesheet positions and sizes the box
+   with more specific selectors than we can cleanly match. */
+.mpp-household--checkbox label .mppw-checkbox {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    order: -1;
+    flex: 0 0 26px;
+    width: 26px !important;
+    height: 26px !important;
+    border: 2px solid #8e8e98 !important;
+    border-radius: 7px !important;
+    background: transparent !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mpp-household--checkbox label .mppw-checkbox::after {
+    top: 2px !important;
+    left: 7px !important;
+    width: 7px !important;
+    height: 13px !important;
+    border: solid #14141a !important;
+    border-width: 0 3px 3px 0 !important;
+    transform: rotate(45deg) !important;
+}
+
+.mpp-household--checkbox label input:checked ~ .mppw-checkbox {
+    border-color: var(--df-accent) !important;
+    background: var(--df-accent) !important;
+}
+
+.mpp-household--checkbox label input:checked ~ .mppw-checkbox::after {
+    display: block !important;
+}
+
+.mpp-household--checkbox label input:focus-visible ~ .mppw-checkbox {
+    box-shadow: 0 0 0 3px var(--df-accent-soft);
+    border-color: var(--df-accent) !important;
+}
+
+.mpp-household--checkbox.mppw-form-field__control:has(input:checked) {
+    border-color: var(--df-accent);
+}
+
+/* The widget prints a second, hidden copy of the checkbox label – keep it hidden */
+.mpp-household--checkbox-container > .mppw-form-field__label {
+    display: none !important;
+}
+
+/* "Update my record" checkbox shown to signed-in users */
+#updateMyInfoContainer {
+    display: block;
+    color: var(--df-text);
+    font-size: 1rem;
+    line-height: 1.4;
+}
+
+.mpp-updatemyinfo--checkboxlabel {
+    color: var(--df-text);
+}
+
+/* ---------- 7. Validation ---------- */
+.mppw-form-field--is-invalid .mppw-form-field__control {
+    border-color: var(--df-error);
+}
+
+.mppw-form-field--is-invalid .mppw-form-field__control:focus {
+    border-color: var(--df-error);
+    box-shadow: 0 0 0 3px rgba(255, 128, 128, 0.3);
+}
+
+.mppw-form-field--is-invalid .mppw-form-field__label,
+.mppw-form-field--is-invalid .mppw-form-field__control:focus + .mppw-form-field__label,
+.mppw-form-field--is-invalid .mppw-form-field__control:not([value=""]) + .mppw-form-field__label {
+    color: var(--df-error);
+}
+
+/* The widget's own error text ("First Name is required"): sits just under the field */
+.mppw-form-field__message_container {
+    position: static;
+    margin: -12px 0 16px;
+    padding: 0;
+    text-align: left;
+}
+
+.mppw-form-field__message_container label {
+    position: static;
+    display: block;
+    margin: 0;                        /* base theme pulls this up into the field */
+    padding: 0;
+    text-align: left;
+    font-size: 0.9rem;
+    line-height: 1.35;
+    font-weight: 500;
+}
+
+.mppw-form-field__message--is-invalid {
+    color: var(--df-error);
+}
+
+/* Valid fields stay neutral – no green labels on a form that isn't finished yet */
+.mppw-form-field--is-valid .mppw-form-field__control {
+    border-color: var(--df-field-border);
+}
+
+.mppw-form-field--is-valid .mppw-form-field__label,
+.mppw-form-field--is-valid .mppw-form-field__control:focus + .mppw-form-field__label,
+.mppw-form-field--is-valid .mppw-form-field__control:not([value=""]) + .mppw-form-field__label {
+    color: var(--df-text) !important;
+}
+
+/* ---------- 8. Submit button & result message ---------- */
+#customForm .mppw-btn,
+#customForm .mppw-btn:hover {
+    display: block;
+    width: 100%;
+    min-height: 56px;
+    margin: 28px 0 0;
+    padding: 14px 24px;
+    border: 0;
+    border-radius: 999px;
+    font-size: 1.125rem;
+    line-height: 1.2;
+    font-weight: 700 !important;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.05s ease;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+#customForm .mppw-btn:focus-visible {
+    outline: 3px solid var(--df-accent);
+    outline-offset: 3px;
+}
+
+#customForm .mppw-btn:active {
+    transform: translateY(1px);
+}
+
+#customForm .mppw-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.mppw-alert {
+    margin: 24px 0;
+    padding: 16px 18px;
+    border: 1.5px solid var(--df-field-border);
+    border-radius: var(--df-radius);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--df-text);
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    text-align: left;
+}
+
+.mppw-alert .mppw-alert__text,
+.mppw-alert a {
+    color: var(--df-text);
+}
+
+/* ---------- 9. Phones ---------- */
+@media (max-width: 600px) {
+    .mppw-component-container {
+        padding: 0 4px 24px;
+    }
+
+    /* One field per line … */
+    .mppw-col {
+        flex: 1 1 100%;
+    }
+
+    /* … except City (full width) with State + Postal Code sharing a line */
+    .mpp-customform-col-4 {
+        flex: 1 1 calc(50% - var(--df-gap));
+    }
+
+    .mpp-customform-col-4:first-child {
+        flex: 1 1 100%;
+    }
+
+    #customForm h3 {
+        margin-top: 24px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mppw-component-container * {
+        transition: none !important;
+    }
+}
