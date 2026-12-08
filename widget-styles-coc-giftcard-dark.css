@@ -283,6 +283,10 @@ p.mppw-form-field_instruction_font {
     color: var(--df-text);
 }
 
+p.mppw-form-field_instruction_font:empty {
+   display: none;
+}
+
 /* ---------- 6. Checkbox: whole row is one big tap target ---------- */
 .mppw-form-field .mpp-household--checkbox.mppw-form-field__control {
     min-height: 0;
